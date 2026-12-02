@@ -5,8 +5,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 /**
@@ -70,7 +73,7 @@ public final class StoreController {
         }
 
         StoreSummary summary = calculateSummary(products);
-        String report = formatReport(summary, errors);
+        String report = formatReport(summary, errors, products);
         System.out.print(report);
 
         try {
@@ -115,7 +118,24 @@ public final class StoreController {
         return new StoreSummary(validCount, averagePrice, maxWarranty, totalStock);
     }
 
-    private String formatReport(StoreSummary summary, List<String> errors) {
+    /**
+     * Обчислює сумарну гарантійну вартість усіх товарів. Для кожного товару
+     * викликається {@link Product#warrantyCost()}, а конкретний підтип визначає
+     * середовище виконання, тому тут немає перевірок типу.
+     *
+     * @param products список товарів різних підтипів
+     * @return сума гарантійної вартості в гривнях
+     */
+    public double calculateTotalWarrantyCost(List<Product> products) {
+        Objects.requireNonNull(products, "Список товарів не може бути null");
+        double total = 0.0;
+        for (Product product : products) {
+            total += product.warrantyCost();
+        }
+        return total;
+    }
+
+    private String formatReport(StoreSummary summary, List<String> errors, List<Product> products) {
         StringBuilder sb = new StringBuilder();
         sb.append(String.format(Locale.ROOT, "Коректних записів: %d%n", summary.validCount()));
         sb.append(String.format(Locale.ROOT, "Середня ціна: %.2f грн%n", summary.averagePrice()));
@@ -125,7 +145,28 @@ public final class StoreController {
         for (String error : errors) {
             sb.append(String.format(Locale.ROOT, "%s%n", error));
         }
+        appendWarrantySection(sb, products);
         return sb.toString();
+    }
+
+    /* Дописує блок ЛР №3 після блоку ЛР №2, щоб попередній текст звіту не змінився. */
+    private void appendWarrantySection(StringBuilder sb, List<Product> products) {
+        sb.append(String.format(Locale.ROOT, "%n"));
+        sb.append(String.format(Locale.ROOT, "Загальна гарантійна вартість: %.2f грн%n",
+                calculateTotalWarrantyCost(products)));
+        sb.append(String.format(Locale.ROOT, "Унікальних товарів: %d%n", new HashSet<>(products).size()));
+        sb.append(String.format(Locale.ROOT, "Розподіл за типами:%n"));
+
+        Map<ProductKind, Integer> counts = new EnumMap<>(ProductKind.class);
+        for (ProductKind kind : ProductKind.values()) {
+            counts.put(kind, 0);
+        }
+        for (Product product : products) {
+            counts.merge(product.getKind(), 1, Integer::sum);
+        }
+        for (Map.Entry<ProductKind, Integer> entry : counts.entrySet()) {
+            sb.append(String.format(Locale.ROOT, "  %s: %d шт.%n", entry.getKey().label(), entry.getValue()));
+        }
     }
 
     private void printHelp() {

@@ -13,12 +13,16 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+/**
+ * Тести моделі з ЛР №2. Після ЛР №3 {@link Product} є абстрактним типом, тому виклики
+ * {@code new Product(...)} замінено фабрикою {@code Product.of(...)}; усі перевірки залишилися.
+ */
 class Lab02ModelTest {
 
     @Test
     void productConstructorStoresFieldsAndAllowsZeroBoundaries() {
         // Arrange & Act
-        Product product = new Product("Ноутбук ASUS", "Комп'ютери", 0.0, 0, 0);
+        Product product = Product.of("Ноутбук ASUS", "Комп'ютери", 0.0, 0, 0);
 
         // Assert
         assertEquals("Ноутбук ASUS", product.getName());
@@ -32,23 +36,23 @@ class Lab02ModelTest {
     @Test
     void productConstructorRejectsInvalidValues() {
         assertThrows(NullPointerException.class,
-                () -> new Product(null, "Екрани", 1000.0, 12, 5));
+                () -> Product.of(null, "Екрани", 1000.0, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("   ", "Екрани", 1000.0, 12, 5));
+                () -> Product.of("   ", "Екрани", 1000.0, 12, 5));
         assertThrows(NullPointerException.class,
-                () -> new Product("Монітор", null, 1000.0, 12, 5));
+                () -> Product.of("Монітор", null, 1000.0, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "", 1000.0, 12, 5));
+                () -> Product.of("Монітор", "", 1000.0, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "Екрани", -1.0, 12, 5));
+                () -> Product.of("Монітор", "Екрани", -1.0, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "Екрани", Double.NaN, 12, 5));
+                () -> Product.of("Монітор", "Екрани", Double.NaN, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "Екрани", Double.POSITIVE_INFINITY, 12, 5));
+                () -> Product.of("Монітор", "Екрани", Double.POSITIVE_INFINITY, 12, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "Екрани", 1000.0, -3, 5));
+                () -> Product.of("Монітор", "Екрани", 1000.0, -3, 5));
         assertThrows(IllegalArgumentException.class,
-                () -> new Product("Монітор", "Екрани", 1000.0, 12, -2));
+                () -> Product.of("Монітор", "Екрани", 1000.0, 12, -2));
     }
 
     @Test
@@ -76,7 +80,7 @@ class Lab02ModelTest {
 
     @Test
     void toStringUsesDotDecimalSeparatorRegardlessOfLocale() {
-        Product product = new Product("Миша", "Периферія", 1250.5, 12, 8);
+        Product product = Product.of("Миша", "Периферія", 1250.5, 12, 8);
         String text = product.toString();
 
         assertTrue(text.contains("1250.50"));

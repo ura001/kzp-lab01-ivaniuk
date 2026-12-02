@@ -6,7 +6,7 @@
 
 	<groupId>ua.lpnu.kzp</groupId>
 	<artifactId>lab01</artifactId>
-	<version>2.0.0</version>
+	<version>3.0.0</version>
 	<packaging>jar</packaging>
 
 	<properties>
@@ -62,20 +62,14 @@
 				</executions>
 			</plugin>
 			
-			<!-- Плагін ресурсний фільтр -->
+			<!-- Плагін ресурсного фільтра: явне кодування .properties -->
 			<plugin>
 				<groupId>org.apache.maven.plugins</groupId>
 				<artifactId>maven-resources-plugin</artifactId>
 				<version>3.3.1</version>
-				<executions>
-					<execution>
-						<id>filter-resources</id>
-						<phase>process-resources</phase>
-						<goals>
-							<goal>resources</goal>
-						</goals>
-					</execution>
-				</executions>
+				<configuration>
+					<propertiesEncoding>UTF-8</propertiesEncoding>
+				</configuration>
 			</plugin>
 
 			<!-- Плагін для створення виконуваного JAR -->
