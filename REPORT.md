@@ -128,7 +128,7 @@
 - **Репозиторій:** `ura001/kzp-lab01-ivaniuk`[cite: 1]
 - **Пов'язані Issues:** `#5`, `#6`, `#7`, `#8`, `#9`, `#10`, `#11`[cite: 1]
 - **Робоча гілка ЛР №3:** `lab3-inheritance`
-- **Pull Request:** `<посилання_на_pr>`
+- **Pull Request:** `https://github.com/ura001/kzp-lab01-ivaniuk/pull/12`
 - **Ключові коміти:** `9e2feb24336a3f366a5b29024dc16aa55777d1f3(Add polymorphic product warranty model)`
 - **Тег релізу / здачі:** `v3.0.0`
 - **Артефакти збірки та звіту:** `target/lab01-3.0.0-all.jar`, `REPORT.md`, `.docx`-файл звіту
