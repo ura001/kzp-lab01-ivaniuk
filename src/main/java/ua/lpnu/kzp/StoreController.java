@@ -5,12 +5,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.DoubleSummaryStatistics;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * Контролер обробки даних магазину техніки: координує читання CSV,
@@ -100,21 +103,18 @@ public final class StoreController {
         Objects.requireNonNull(products, "Список товарів не може бути null");
 
         int validCount = products.size();
-        if (validCount == 0) {
-            return new StoreSummary(0, 0.0, 0, 0);
-        }
+        double averagePrice = products.stream()
+                .mapToDouble(Product::getPrice)
+                .average()
+                .orElse(0.0);
+        int maxWarranty = products.stream()
+                .mapToInt(Product::getWarrantyMonths)
+                .max()
+                .orElse(0);
+        int totalStock = products.stream()
+                .mapToInt(Product::getStock)
+                .sum();
 
-        double totalPrice = 0.0;
-        int maxWarranty = 0;
-        int totalStock = 0;
-
-        for (Product product : products) {
-            totalPrice += product.getPrice();
-            maxWarranty = Math.max(maxWarranty, product.getWarrantyMonths());
-            totalStock += product.getStock();
-        }
-
-        double averagePrice = totalPrice / validCount;
         return new StoreSummary(validCount, averagePrice, maxWarranty, totalStock);
     }
 
@@ -128,11 +128,9 @@ public final class StoreController {
      */
     public double calculateTotalWarrantyCost(List<Product> products) {
         Objects.requireNonNull(products, "Список товарів не може бути null");
-        double total = 0.0;
-        for (Product product : products) {
-            total += product.warrantyCost();
-        }
-        return total;
+        return products.stream()
+                .mapToDouble(Product::warrantyCost)
+                .sum();
     }
 
     private String formatReport(StoreSummary summary, List<String> errors, List<Product> products) {
@@ -146,6 +144,7 @@ public final class StoreController {
             sb.append(String.format(Locale.ROOT, "%s%n", error));
         }
         appendWarrantySection(sb, products);
+        appendQuerySection(sb, products);
         return sb.toString();
     }
 
@@ -157,16 +156,43 @@ public final class StoreController {
         sb.append(String.format(Locale.ROOT, "Унікальних товарів: %d%n", new HashSet<>(products).size()));
         sb.append(String.format(Locale.ROOT, "Розподіл за типами:%n"));
 
-        Map<ProductKind, Integer> counts = new EnumMap<>(ProductKind.class);
-        for (ProductKind kind : ProductKind.values()) {
-            counts.put(kind, 0);
+        Map<ProductKind, Long> counts = products.stream()
+                .collect(Collectors.groupingBy(
+                        Product::getKind,
+                        () -> new EnumMap<>(ProductKind.class),
+                        Collectors.counting()));
+        sb.append(Arrays.stream(ProductKind.values())
+                .map(kind -> String.format(Locale.ROOT, "  %s: %d шт.%n",
+                        kind.label(), counts.getOrDefault(kind, 0L)))
+                .collect(Collectors.joining()));
+    }
+
+    /* Дописує блок ЛР №4 із результатами потокових запитів після блоку ЛР №3. */
+    private void appendQuerySection(StringBuilder sb, List<Product> products) {
+        sb.append(String.format(Locale.ROOT, "%n"));
+
+        List<Product> available = ProductQueries.inStock(products);
+        sb.append(String.format(Locale.ROOT, "Товарів у наявності: %d%n", available.size()));
+        sb.append(String.format(Locale.ROOT, "Назви в наявності: %s%n", ProductQueries.names(available)));
+
+        String stockValue = ProductQueries.stockValueByKind(products).entrySet().stream()
+                .map(entry -> String.format(Locale.ROOT, "%s=%.2f", entry.getKey().label(), entry.getValue()))
+                .collect(Collectors.joining(", ", "{", "}"));
+        sb.append(String.format(Locale.ROOT, "Вартість складу за типами: %s%n", stockValue));
+
+        DoubleSummaryStatistics prices = ProductQueries.priceStatistics(products);
+        if (prices.getCount() == 0) {
+            sb.append(String.format(Locale.ROOT, "Статистика ціни: немає даних%n"));
+        } else {
+            sb.append(String.format(Locale.ROOT,
+                    "Статистика ціни: кількість=%d, мін=%.2f, макс=%.2f, сума=%.2f, середня=%.2f%n",
+                    prices.getCount(), prices.getMin(), prices.getMax(), prices.getSum(), prices.getAverage()));
         }
-        for (Product product : products) {
-            counts.merge(product.getKind(), 1, Integer::sum);
-        }
-        for (Map.Entry<ProductKind, Integer> entry : counts.entrySet()) {
-            sb.append(String.format(Locale.ROOT, "  %s: %d шт.%n", entry.getKey().label(), entry.getValue()));
-        }
+
+        List<String> top = ProductQueries.topByPrice(products, ProductQueries.TOP_LIMIT).stream()
+                .map(Product::getName)
+                .toList();
+        sb.append(String.format(Locale.ROOT, "Топ-%d за ціною: %s%n", ProductQueries.TOP_LIMIT, top));
     }
 
     private void printHelp() {
