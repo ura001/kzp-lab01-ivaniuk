@@ -1,33 +1,26 @@
 package ua.lpnu.kzp;
 
-import java.util.Locale;
-import java.util.Set;
-
 /**
- * Тип товару магазину техніки. Кожна константа знає підпис для звіту,
- * категорії з вхідних даних, які їй відповідають, і вміє створити потрібний підтип
- * {@link Product}. Завдяки цьому вибір підтипу зосереджено в одному місці
- * (під час створення), а обробка вже створених товарів не розгалужується за типом.
+ * Тип товару магазину техніки. Кожна константа знає підпис для звіту
+ * і вміє створити потрібний підтип {@link Product}. Категорії з вхідних даних
+ * відображаються на тип через {@link ProductCategory}, тому вибір підтипу
+ * зосереджено в одному місці (під час створення), а обробка вже створених товарів
+ * не розгалужується за типом.
  */
 public enum ProductKind {
 
     /** Портативна техніка з акумулятором: ноутбуки, комп'ютери, мобільні пристрої. */
-    LAPTOP("портативна техніка", Set.of("комп'ютери", "мобільні пристрої"), Laptop::new),
+    LAPTOP("портативна техніка", Laptop::new),
 
     /** Периферія й аксесуари: миші, клавіатури, монітори та будь-яка інша категорія. */
-    PERIPHERAL("периферія", Set.of("периферія", "екрани"), Peripheral::new);
-
-    /** Тип за замовчуванням: зберігає поведінку ЛР №2, де підходила будь-яка непорожня категорія. */
-    private static final ProductKind DEFAULT_KIND = PERIPHERAL;
+    PERIPHERAL("периферія", Peripheral::new);
 
     private final String label;
-    private final Set<String> categories;
     private final ProductFactory factory;
 
     /* Конструктор enum викликається JVM один раз для кожної фіксованої константи. */
-    ProductKind(String label, Set<String> categories, ProductFactory factory) {
+    ProductKind(String label, ProductFactory factory) {
         this.label = label;
-        this.categories = categories;
         this.factory = factory;
     }
 
@@ -63,19 +56,7 @@ public enum ProductKind {
      * @return відповідний тип товару
      */
     public static ProductKind fromCategory(String category) {
-        if (category == null) {
-            return DEFAULT_KIND;
-        }
-        String key = category.trim()
-                .replace('\u2019', '\'')
-                .replace('\u02BC', '\'')
-                .toLowerCase(Locale.ROOT);
-        for (ProductKind kind : values()) {
-            if (kind.categories.contains(key)) {
-                return kind;
-            }
-        }
-        return DEFAULT_KIND;
+        return ProductCategory.fromLabel(category).kind();
     }
 
     /** Створює товар певного підтипу за п'ятьма значеннями рядка. */

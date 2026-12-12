@@ -53,18 +53,38 @@ class ProductQueriesTest {
     }
 
     @Test
-    void groupsStockValueByKind() {
-        Map<ProductKind, Double> byKind = ProductQueries.stockValueByKind(products);
+    void groupsStockValueByCategory() {
+        Map<ProductCategory, Double> byCategory = ProductQueries.stockValueByCategory(products);
 
-        // 35000.50 * 15 + 18999.99 * 25 (Lenovo має залишок 0).
-        double laptops = byKind.get(ProductKind.LAPTOP);
-        // 850 * 40 + 1250 * 1 + 7200 * 8 + 850 * 5.
-        double peripherals = byKind.get(ProductKind.PERIPHERAL);
+        // 35000.50 * 15 (Ноутбук Lenovo має залишок 0).
+        double computers = byCategory.get(ProductCategory.COMPUTERS);
+        // 18999.99 * 25.
+        double mobile = byCategory.get(ProductCategory.MOBILE);
+        // 850 * 40 + 1250 * 1 + 850 * 5.
+        double peripherals = byCategory.get(ProductCategory.PERIPHERALS);
+        // 7200 * 8.
+        double screens = byCategory.get(ProductCategory.SCREENS);
 
-        assertEquals(1000007.25, laptops, DELTA);
-        assertEquals(97100.00, peripherals, DELTA);
-        assertEquals(List.of(ProductKind.LAPTOP, ProductKind.PERIPHERAL),
-                List.copyOf(byKind.keySet()));
+        assertEquals(525007.50, computers, DELTA);
+        assertEquals(474999.75, mobile, DELTA);
+        assertEquals(39500.00, peripherals, DELTA);
+        assertEquals(57600.00, screens, DELTA);
+        // Ключі йдуть у порядку констант enum; категорія без товарів відсутня.
+        assertEquals(List.of(ProductCategory.COMPUTERS, ProductCategory.MOBILE,
+                ProductCategory.PERIPHERALS, ProductCategory.SCREENS), List.copyOf(byCategory.keySet()));
+    }
+
+    @Test
+    void unknownCategoryIsGroupedAsOther() {
+        List<Product> withUnknown = List.of(
+                new Peripheral("Флешка", "Аксесуари", 250.0, 12, 4),
+                new Peripheral("Миша", "Периферія", 100.0, 12, 2));
+
+        Map<ProductCategory, Double> byCategory = ProductQueries.stockValueByCategory(withUnknown);
+        double other = byCategory.get(ProductCategory.OTHER);
+
+        assertEquals(1000.0, other, DELTA);
+        assertEquals(2, byCategory.size());
     }
 
     @Test
@@ -127,7 +147,7 @@ class ProductQueriesTest {
 
         assertTrue(ProductQueries.inStock(empty).isEmpty());
         assertTrue(ProductQueries.names(empty).isEmpty());
-        assertTrue(ProductQueries.stockValueByKind(empty).isEmpty());
+        assertTrue(ProductQueries.stockValueByCategory(empty).isEmpty());
         assertEquals(0, statistics.getCount());
         assertEquals(0.0, statistics.getSum(), DELTA);
         assertEquals(Double.POSITIVE_INFINITY, statistics.getMin(), 0.0);
@@ -140,7 +160,7 @@ class ProductQueriesTest {
     void nullListIsRejected() {
         assertThrows(NullPointerException.class, () -> ProductQueries.inStock(null));
         assertThrows(NullPointerException.class, () -> ProductQueries.names(null));
-        assertThrows(NullPointerException.class, () -> ProductQueries.stockValueByKind(null));
+        assertThrows(NullPointerException.class, () -> ProductQueries.stockValueByCategory(null));
         assertThrows(NullPointerException.class, () -> ProductQueries.priceStatistics(null));
         assertThrows(NullPointerException.class, () -> ProductQueries.topByPrice(null, 5));
         assertThrows(NullPointerException.class, () -> ProductQueries.findByName(null, "Смартфон"));
@@ -152,7 +172,7 @@ class ProductQueriesTest {
 
         ProductQueries.inStock(products);
         ProductQueries.names(products);
-        ProductQueries.stockValueByKind(products);
+        ProductQueries.stockValueByCategory(products);
         ProductQueries.priceStatistics(products);
         ProductQueries.topByPrice(products, ProductQueries.TOP_LIMIT);
         ProductQueries.findByName(products, "Смартфон");
@@ -176,7 +196,7 @@ class ProductQueriesTest {
             }
         }
 
-        double streamStockValue = ProductQueries.stockValueByKind(products).values().stream()
+        double streamStockValue = ProductQueries.stockValueByCategory(products).values().stream()
                 .mapToDouble(Double::doubleValue)
                 .sum();
 

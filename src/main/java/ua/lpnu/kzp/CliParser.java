@@ -32,6 +32,7 @@ public final class CliParser {
         Path output = DEFAULT_OUTPUT;
         boolean help = false;
         boolean version = false;
+        Path export = null;
 
         for (int i = 0; i < args.length; i++) {
             String arg = args[i];
@@ -50,10 +51,16 @@ public final class CliParser {
                     }
                     output = Path.of(args[++i]);
                 }
+                case "--export" -> {
+                    if (i + 1 >= args.length) {
+                        throw new IllegalArgumentException("Після --export очікується шлях до CSV-файлу");
+                    }
+                    export = Path.of(args[++i]);
+                }
                 default -> throw new IllegalArgumentException("Невідомий аргумент: " + arg);
             }
         }
 
-        return new CliOptions(input, output, help, version);
+        return new CliOptions(input, output, help, version, export);
     }
 }

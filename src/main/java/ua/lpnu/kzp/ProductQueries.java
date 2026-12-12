@@ -56,17 +56,17 @@ public final class ProductQueries {
 
     /**
      * Запит 3 (groupingBy): повертає вартість складу (ціна помножена на залишок)
-     * за типом товару. Ключі впорядковані за оголошенням констант {@link ProductKind};
-     * типи без товарів у результат не потрапляють.
+     * за категорією товару. Ключі впорядковані за оголошенням констант {@link ProductCategory};
+     * категорії без товарів у результат не потрапляють.
      *
      * @param products список товарів
-     * @return карта «тип товару → вартість складу в гривнях»
+     * @return карта «категорія → вартість складу в гривнях»
      */
-    public static Map<ProductKind, Double> stockValueByKind(List<Product> products) {
+    public static Map<ProductCategory, Double> stockValueByCategory(List<Product> products) {
         return streamOf(products)
                 .collect(Collectors.groupingBy(
-                        Product::getKind,
-                        () -> new EnumMap<>(ProductKind.class),
+                        Product::getCategoryType,
+                        () -> new EnumMap<>(ProductCategory.class),
                         Collectors.summingDouble(product -> product.getPrice() * product.getStock())));
     }
 

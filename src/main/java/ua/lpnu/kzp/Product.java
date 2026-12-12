@@ -145,6 +145,11 @@ public abstract class Product {
         return category;
     }
 
+    /** Повертає категорію товару як enum; невідомий текст категорії дає {@link ProductCategory#OTHER}. */
+    public final ProductCategory getCategoryType() {
+        return ProductCategory.fromLabel(category);
+    }
+
     /** Повертає ціну товару. */
     public final double getPrice() {
         return price;
