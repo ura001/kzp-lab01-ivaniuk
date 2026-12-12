@@ -1,4 +1,4 @@
-# Звіт до лабораторної роботи № 4
+# Звіт до лабораторної роботи № 5
 
 - **Студент:** Іванюк Юрій
 - **Група:** КІ-302
@@ -10,15 +10,15 @@
 
 ## 1. Тема, номер і варіант
 
-**Тема роботи:** Потокова обробка даних у Java-проєкті: заміна циклових обчислень декларативними запитами Stream API без зміни зовнішньої поведінки програми.
+**Тема роботи:** Параметризоване сховище, власний перевірений виняток, анотація `@CsvColumn` і рефлексивний CSV-експорт з відновленням даних у Java-проєкті.
 
-**Номер лабораторної роботи:** 4.
+**Номер лабораторної роботи:** 5.
 
 **Предметна область:** Магазин техніки.
 
 **Номер варіанта:** Варіант 10 (не змінювався протягом усього циклу робіт).
 
-**Мова та інструментарій:** Java 21 LTS (JDK 21.0.12.1), Apache Maven 3.9.9 через Maven Wrapper (mvnw / mvnw.cmd), JUnit 5 (5.12.2), SpotBugs (4.9.7.0), maven-shade-plugin (3.6.0), Git, GitHub Desktop, GitHub Actions. Версія застосунку: 4.0.0.
+**Мова та інструментарій:** Java 21 LTS (JDK 21.0.12.1), Apache Maven 3.9.9 через Maven Wrapper (mvnw / mvnw.cmd), JUnit 5 (5.12.2), SpotBugs (4.9.7.0), maven-shade-plugin (3.6.0), Git, GitHub Desktop, GitHub Actions. Версія застосунку: 5.0.0.
 
 **Операційна система розробника:** Windows 11 (PowerShell, Visual Studio Code, GitHub Desktop). Перевірка в CI: ubuntu-latest, windows-latest, macos-latest.
 
@@ -27,338 +27,372 @@
 
 ## 2. Мета роботи
 
-**Мета:** замінити основні циклові обчислення в моделі магазину техніки на декларативні запити Stream API (відбір, перетворення, групування, зведена статистика, складене впорядкування top-N та безпечний пошук через Optional), не змінюючи вхідні дані, показники й текст звітів попередніх робіт.
+**Мета:** замінити пряме зберігання товарів у списку на параметризоване сховище `Repository<T>`, додати власний перевірений виняток, метадані CSV через анотацію `@CsvColumn` та універсальний експортер на рефлексії, щоб товари можна було записати у файл UTF-8 і відновити без втрат, не змінюючи вхідні дані та текст попередніх звітів.
 
 **Досягнутий стан продукту:**
 
-- п'ять запитів і Optional-пошук винесено в окремий клас `ProductQueries`; кожен метод має один зрозумілий результат і не змінює вхідний список;
-- обчислення підсумків у `StoreController` (середня ціна, найдовша гарантія, загальний залишок, загальна гарантійна вартість, розподіл за типами) переписано потоками;
-- обробка колекції `List<Product>` не містить `if` чи `switch` за підтипом: різну поведінку забезпечують `Laptop` і `Peripheral`;
-- текст звіту ЛР №2 і ЛР №3 лишився без змін, результати нових запитів дописано в кінець;
-- усі 62 тести проходять (41 попередній і 21 новий), SpotBugs не знаходить помилок, CI зелений на трьох ОС.
+- `Repository<T>` зберігає записи й повертає незмінний знімок; `StoreController` працює з `Repository<Product>`;
+- `CsvExporter` записує поля з `@CsvColumn` будь-якого класу в CSV, а `ProductRecord.readAll` читає файл назад; параметр `--export` створює файл і перевіряє round-trip;
+- помилки формату, чисел, enum, файлів і рефлексії повідомляються через `DataStorageException` із першопричиною (`cause`);
+- враховано зауваження до ЛР №4: вартість складу групується за категорією (`ProductCategory`), а не за ширшим `ProductKind`;
+- усі 128 тестів проходять (62 попередні й 66 нових), SpotBugs не знаходить помилок, CI зелений на трьох ОС.
 
 
 ## 3. Стан до і після цієї роботи
 
-Модель із ЛР №3 (`Product` → `Laptop`, `Peripheral`, enum `ProductKind`) не змінювалась. Змінено лише спосіб обчислення показників.
-
-| Обчислення | До (ЛР №2 і №3) | Після (ЛР №4) |
+| Аспект | До (ЛР №4) | Після (ЛР №5) |
 | --- | --- | --- |
-| Середня ціна, найдовша гарантія, загальний залишок | цикл `for` з накопичувачами `totalPrice`, `maxWarranty`, `totalStock` і окремою перевіркою порожнього списку | `mapToDouble(Product::getPrice).average().orElse(0.0)`, `mapToInt(Product::getWarrantyMonths).max().orElse(0)`, `mapToInt(Product::getStock).sum()` |
-| Загальна гарантійна вартість | цикл `total += product.warrantyCost()` | `mapToDouble(Product::warrantyCost).sum()` |
-| Розподіл за типами | карта лічильників: `put(kind, 0)` для кожного типу, далі `merge(kind, 1, Integer::sum)` | `groupingBy(Product::getKind, EnumMap, counting())` |
-| Відбір, назви, вартість складу, статистика ціни, top-N, пошук | у звіті були відсутні | шість методів `ProductQueries` |
-| Читання CSV | цикл `for` з номерами рядків і накопиченням помилок | залишено циклом (обґрунтування в розділі 13) |
+| Зберігання товарів у пам'яті | локальний `ArrayList<Product>` у методі `StoreController.run` | `Repository<Product>`: `add`, `all()` (незмінний знімок), `find(Predicate<? super T>)` |
+| Результат обробки | лише текстовий звіт `out/report.txt` | звіт і CSV-файл (`--export`), який можна прочитати назад |
+| Категорія товару | текст `category`; запит вартості складу групував за типом `ProductKind` (2 значення) | enum `ProductCategory` (5 значень), запит `stockValueByCategory` групує за категорією |
+| Помилки зберігання даних | не було | `DataStorageException` з `cause`; код завершення 1 і повідомлення в `stderr` |
+| Метадані й експорт | відсутні | `@CsvColumn`, `CsvExporter` (рефлексія), `CsvParser`, `ProductRecord.fromCsv` і `readAll` |
+| Тести | 62 | 128 |
 
-**Нові та змінені файли:**
-
-- `ProductQueries.java` (новий) — п'ять запитів і пошук;
-- `StoreController.java` (змінено) — цикли замінено потоками, дописано блок результатів запитів у звіт;
-- `ProductQueriesTest.java` (14 тестів) і `Lab04ReportTest.java` (7 тестів) — нові;
-- `data/input-queries.csv` (7 записів) і `out/report-queries.txt` — набір для перевірки запитів і його результат;
-- `out/report.txt`, `README.md`, `pom.xml` (версія 4.0.0) — оновлені.
+**Зауваження до ЛР №4.** Викладач вказав, що вартість запасу має групуватися за категорією, а `ProductQueries` групував за ширшим `ProductKind`. Тому додано enum `ProductCategory` (Комп'ютери, Мобільні пристрої, Периферія, Екрани та `OTHER` для будь-якого іншого тексту, як і в ЛР №2), а запит `stockValueByKind` замінено на `stockValueByCategory`. Тип товару `ProductKind` тепер визначається з категорії в одному місці (`ProductCategory.kind()`).
 
 
-## 4. Контракт даних
+## 4. Repository<T>
 
-Запити працюють лише зі спільним типом `Product` (абстрактний клас). Підтипи: `Laptop` (портативна техніка) і `Peripheral` (периферія). Тип товару задає enum `ProductKind` (`LAPTOP` — «портативна техніка», `PERIPHERAL` — «периферія»). Формат вхідних даних не змінювався: `name;category;price;warrantyMonths;stock`.
+`Repository<T>` — типобезпечне сховище в пам'яті. Параметр типу `T` задається під час створення (`Repository<Product>`, `Repository<ProductRecord>`, `Repository<String>`), тому компілятор не дозволить додати запис іншого типу, а raw types у проєкті не використовуються.
 
-| Поле | Тип | Правило валідності |
-| --- | --- | --- |
-| `name` | `String` | не `null`, не порожній |
-| `category` | `String` | не `null`, не порожня; має відповідати типу товару (`ProductKind`) |
-| `price` | `double` | скінченна та не від'ємна |
-| `warrantyMonths` | `int` | не від'ємна |
-| `stock` | `int` | не від'ємний |
-| `kind` | `ProductKind` | не `null`; визначається підтипом |
-
-Рівність товарів визначається підтипом і назвою (`final equals` / `hashCode` у `Product`), тому два записи «Миша бездротова» з різними залишками є одним і тим самим товаром. Категорії для групування беруться з enum `ProductKind`, а не з довільних рядків, як того вимагає методичка.
-
-
-## 5. П'ять запитів
-
-Потік створюється для кожного запиту окремо (`streamOf(products).stream()`), вхідний список не змінюється, форматування виводу відокремлено від запитів і виконується в `StoreController`.
-
-Джерело в усіх запитах — `products` (`List<Product>`). Конвеєр кожного запиту записано як «джерело → проміжні операції → кінцева операція».
-
-| Запит | Метод | Конвеєр | Тип результату |
-| --- | --- | --- | --- |
-| 1. Відбір | `inStock` | `products.stream()` → `filter(stock > 0)` → `toList()` | List<Product> |
-| 2. Перетворення | `names` | `products.stream()` → `map(Product::getName)` → `toList()` | List<String> |
-| 3. Групування | `stockValueByKind` | `products.stream()` → `collect(groupingBy(getKind, EnumMap, summingDouble(price * stock)))` | Map<ProductKind, Double> |
-| 4. Статистика | `priceStatistics` | `products.stream()` → `collect(summarizingDouble(Product::getPrice))` | DoubleSummaryStatistics |
-| 5. Top-N | `topByPrice` | `products.stream()` → `sorted(ціна ↓, назва ↑)` → `limit(N)` → `toList()` | List<Product> |
-| Пошук | `findByName` | `products.stream()` → `filter(назва)` → `findFirst()` | Optional<Product> |
-
-```java
-public static List<Product> inStock(List<Product> products) {
-    return streamOf(products)
-            .filter(product -> product.getStock() > 0)
-            .toList();
-}
-
-public static Map<ProductKind, Double> stockValueByKind(List<Product> products) {
-    return streamOf(products)
-            .collect(Collectors.groupingBy(
-                    Product::getKind,
-                    () -> new EnumMap<>(ProductKind.class),
-                    Collectors.summingDouble(p -> p.getPrice() * p.getStock())));
-}
-
-public static List<Product> topByPrice(List<Product> products, int limit) {
-    if (limit < 0) {
-        throw new IllegalArgumentException("Ліміт не може бути від'ємним");
-    }
-    return streamOf(products).sorted(BY_PRICE_THEN_NAME).limit(limit).toList();
-}
-```
-
-**Фактичні результати запитів.** Контрольний набір — це `data/input.csv` (3 коректні записи). Набір із 7 записів — `data/input-queries.csv`: у ньому є дублікат назви, залишок 0 та 1 (межа фільтра), дві однакові ціни (другий критерій) і більше п'яти записів (усікання top-5).
-
-| Запит | Контрольний набір (3 записи) | Набір із 7 записів |
-| --- | --- | --- |
-| `inStock` | 3: Ноутбук ASUS, Миша бездротова, Смартфон | 6 (Ноутбук Lenovo із залишком 0 відсічено; Клавіатура із залишком 1 залишилась): Ноутбук ASUS, Смартфон, Миша бездротова, Клавіатура, Монітор AOC, Миша бездротова |
-| `names` (усі товари) | [Ноутбук ASUS, Миша бездротова, Смартфон] | [Ноутбук ASUS, Ноутбук Lenovo, Смартфон, Миша бездротова, Клавіатура, Монітор AOC, Миша бездротова] |
-| `stockValueByKind` | {портативна техніка=1000007.25, периферія=34000.00} | {портативна техніка=1000007.25, периферія=97100.00} |
-| `priceStatistics` | кількість=3, мін=850.00, макс=35000.50, сума=54850.49, середня=18283.50 | кількість=7, мін=850.00, макс=35000.50, сума=99150.99, середня=14164.43 |
-| `topByPrice(5)` | [Ноутбук ASUS, Смартфон, Миша бездротова] (записів менше, ніж N) | [Ноутбук ASUS, Ноутбук Lenovo, Смартфон, Монітор AOC, Клавіатура] |
-| `findByName` | «Смартфон» — знайдено (18999.99 грн); «Планшет» — `Optional.empty()` | «Миша бездротова» — перший запис із залишком 40; «Планшет» — `Optional.empty()` |
-
-
-## 6. Групування та статистика
-
-**Групування.** Ключ — `ProductKind` (явний тип enum). Значення — вартість складу, тобто сума добутків `ціна × залишок` за типом: `Map<ProductKind, Double>`. Карта створюється як `EnumMap`, тому порядок ключів стабільний і збігається з порядком констант: спочатку «портативна техніка», потім «периферія». Тип, для якого немає жодного товару, у карті відсутній. У звіті значення форматуються через `Locale.ROOT` з двома знаками після крапки: `{портативна техніка=1000007.25, периферія=97100.00}`.
-
-**Статистика.** `Collectors.summarizingDouble(Product::getPrice)` повертає `DoubleSummaryStatistics` з показниками `getCount()`, `getSum()`, `getMin()`, `getMax()`, `getAverage()`.
-
-**Порожній вхід.** Для порожнього списку `count = 0`, `sum = 0.0`, `average = 0.0`, `min = +Infinity`, `max = -Infinity`. У звіті цей випадок оброблено явно: друкується «Статистика ціни: немає даних», а карта групування виводиться як `{}`. Поведінку перевіряє тест `emptyInputGivesEmptyResultsEverywhere`.
-
-**Формат чисел.** Усі дробові значення форматуються через `Locale.ROOT`, тому десятковий роздільник не залежить від локалі ОС. `DoubleStream.sum()`, `average()` і `summarizingDouble` застосовують компенсоване сумування, тому в останніх розрядах результат може відрізнятися від простого циклу. У тестах порівняння виконується з допуском `1e-9`, а у звіті обидві реалізації дають однакові значення з двома знаками після крапки.
-
-
-## 7. Компаратор
-
-```java
-private static final Comparator<Product> BY_PRICE_THEN_NAME = Comparator
-        .comparingDouble(Product::getPrice)
-        .reversed()
-        .thenComparing(Product::getName);
-```
-
-| Параметр | Значення |
+| Метод | Призначення |
 | --- | --- |
-| Основний критерій | ціна (`getPrice`) |
-| Напрямок основного критерію | за спаданням: `reversed()` застосовано до компаратора ціни ще до `thenComparing` |
-| Другий критерій | назва (`getName`), за зростанням, природний порядок `String` |
-| Порядок операцій | `sorted(BY_PRICE_THEN_NAME)` → `limit(N)` → `toList()` |
-| N | 5 (`ProductQueries.TOP_LIMIT`); `N = 0` — порожній результат; `N` більший за розмір — усі товари; `N < 0` — `IllegalArgumentException` |
-
-**Другий критерій.** «Ноутбук ASUS» і «Ноутбук Lenovo» мають однакову ціну 35000.50, тому їх порядок визначає назва: ASUS стоїть першим. Якщо перенести `reversed()` після `thenComparing`, обернеться і другий критерій (Lenovo опиниться перед ASUS), і тест `ordersTopByPriceDescendingThenByName` не пройде.
-
-**Усікання.** У наборі з 7 записів у top-5 потрапляють Ноутбук ASUS, Ноутбук Lenovo, Смартфон, Монітор AOC і Клавіатура. Шостим (`limit(6)`) стоїть «Миша бездротова» з ціною 850.00, а `limit(100)` повертає всі 7 записів. Рядки порівнюються за кодами символів (`String.compareTo`), а не за правилами української мови.
-
-
-## 8. Optional
+| `add(T item)` | додає непорожній запис; `null` відхиляється через `Objects.requireNonNull` |
+| `all()` | повертає незмінний знімок: `List.copyOf(items)`; пізніші додавання знімок не змінюють |
+| `find(Predicate<? super T> condition)` | повертає новий незмінний список записів, що задовольняють умову; `null`-умова відхиляється |
 
 ```java
-public static Optional<Product> findByName(List<Product> products, String name) {
-    Objects.requireNonNull(name, "Назва не може бути null");
-    return streamOf(products)
-            .filter(product -> product.getName().equals(name))
-            .findFirst();
+public final class Repository<T> {
+
+    private final List<T> items = new ArrayList<>();
+
+    public void add(T item) {
+        items.add(Objects.requireNonNull(item, "Запис не може бути null"));
+    }
+
+    public List<T> all() {
+        return List.copyOf(items);
+    }
+
+    public List<T> find(Predicate<? super T> condition) {
+        Objects.requireNonNull(condition, "Умова не може бути null");
+        return items.stream().filter(condition).toList();
+    }
 }
 ```
 
-| Ситуація | Поведінка | Перевірка в тесті |
-| --- | --- | --- |
-| Ключ пошуку | назва товару, порівняння через `String.equals` | — |
-| Товар знайдено | `Optional` з першим відповідним товаром | `findsFirstProductWithGivenName` |
-| Дубльований ключ | повертається перший запис у початковому порядку («Миша бездротова» із залишком 40) | `duplicateNameReturnsFirstRecordInOriginalOrder` |
-| Товар відсутній | `Optional.empty()` («Планшет»); `null` не повертається | `missingNameGivesEmptyOptional` |
-| Ключ `null` | `NullPointerException` з повідомленням | `missingNameGivesEmptyOptional` |
-| Порожній список | `Optional.empty()` | `emptyInputGivesEmptyResultsEverywhere` |
+**Предикат.** Параметр `Predicate<? super T>` дозволяє передати предикат для `T` або для його супертипу: тест `findAcceptsPredicateOfSupertype` застосовує `Predicate<Object>` до `Repository<String>`. У `StoreController` товари читаються з CSV у `Repository<Product>`, а запити беруть знімок `repository.all()`.
 
 
-## 9. Еквівалентність
+## 5. Модель даних
 
-| Показник | Цикл (ЛР №2 і №3) | Stream API (ЛР №4) | Результат (контрольний набір) |
+Для експорту введено плоский клас `ProductRecord` (поля варіанта 10), відокремлений від поліморфного `Product`: він містить лише дані, їх валідацію й відновлення з CSV. Перетворення між ними виконують `ProductRecord.from(Product)` і `toProduct()`.
+
+| Поле Java | Тип | Заголовок CSV | Інваріант |
 | --- | --- | --- | --- |
-| Середня ціна | `totalPrice / validCount` | `mapToDouble(Product::getPrice).average().orElse(0.0)` | 18283.50 грн — збігається |
-| Найдовша гарантія | `Math.max(maxWarranty, ...)` | `mapToInt(Product::getWarrantyMonths).max().orElse(0)` | 24 міс. — збігається |
-| Загальна кількість | `totalStock += product.getStock()` | `mapToInt(Product::getStock).sum()` | 80 шт. — збігається |
-| Гарантійна вартість | `total += product.warrantyCost()` | `mapToDouble(Product::warrantyCost).sum()` | 3432.78 грн — збігається |
-| Розподіл за типами | `counts.merge(kind, 1, Integer::sum)` | `groupingBy(Product::getKind, EnumMap, counting())` | 2 і 1 — збігається |
-| Порожній список | ранній `return new StoreSummary(0, 0.0, 0, 0)` | `average().orElse(0.0)`, `max().orElse(0)`, `sum()` | `StoreSummary(0, 0.0, 0, 0)` — збігається |
+| `name` | `String` | назва | не `null` і не порожня |
+| `category` | `ProductCategory` (enum) | категорія | не `null` |
+| `price` | `double` | ціна | скінченна, не від'ємна |
+| `warrantyMonths` | `int` | гарантія | не від'ємна |
+| `stock` | `int` | залишок | не від'ємний |
 
-**Чому результати збігаються.** Кожне обчислення залишилось тією самою операцією над тими самими значеннями (сума, максимум, кількість), змінився лише спосіб запису. Збіг перевіряють тести:
+Порушення інваріантів дає `IllegalArgumentException` у конструкторі. Клас фінальний, поля незмінні.
 
-- `previousReportTextIsUnchangedPrefix` порівнює весь текст звітів ЛР №2 і ЛР №3 з початком нового звіту;
-- `summaryMatchesLegacyLoop`, `totalWarrantyCostMatchesLegacyLoop`, `streamQueriesMatchLegacyLoops` містять старі цикли і порівнюють їх із потоками;
-- `emptySummaryKeepsLabTwoDefaults` перевіряє порожній вхід;
-- порівняння `out/report.txt` у GitHub Desktop показало лише додані рядки блоку ЛР №4 (рядки 14–19), старі рядки не змінились.
+**equals і hashCode.** Рівність визначають усі п'ять полів; `price` порівнюється через `Double.compare`, що узгоджено з `Double.hashCode`. `hashCode` рахується з тих самих полів (`Objects.hash`). Ключ round-trip для пошуку відновленого запису — пара «назва і категорія» (`key()`). Рівність перевіряють `equalsAndHashCodeUseAllFields` і `keyDistinguishesSameNameInDifferentCategories`.
+
+**Категорії.** `ProductCategory`: `COMPUTERS` («Комп'ютери»), `MOBILE` («Мобільні пристрої»), `PERIPHERALS` («Периферія»), `SCREENS` («Екрани»), `OTHER` («Інша категорія»). Невідомий текст категорії з вхідних даних («Аксесуари») потрапляє в `OTHER`, тому сам текст такої категорії при експорті не зберігається.
 
 
-## 10. Тестування
+## 6. @CsvColumn
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.FIELD)
+public @interface CsvColumn {
+    String value();
+}
+```
+
+- `@Retention(RUNTIME)` зберігає анотацію під час виконання, тому її можна прочитати через `field.getAnnotation(CsvColumn.class)`; із `SOURCE` чи `CLASS` рефлексія повернула б `null`;
+- `@Target(FIELD)` дозволяє ставити анотацію лише на поля, а на метод чи клас компілятор не пропустить;
+- єдиний елемент `String value()` — заголовок стовпця.
+
+**Назви й порядок стовпців.** Анотація описує тільки заголовок. Порядок стовпців у файлі задає сортування імен Java-полів, а не порядок їх оголошення в класі, тому він відрізняється від порядку в таблиці варіантів:
+
+| № | Java-поле (для сортування) | Анотація | Заголовок у файлі |
+| --- | --- | --- | --- |
+| 1 | `category` | `@CsvColumn("категорія")` | категорія |
+| 2 | `name` | `@CsvColumn("назва")` | назва |
+| 3 | `price` | `@CsvColumn("ціна")` | ціна |
+| 4 | `stock` | `@CsvColumn("залишок")` | залишок |
+| 5 | `warrantyMonths` | `@CsvColumn("гарантія")` | гарантія |
+
+
+## 7. Рефлексивний експортер
+
+`CsvExporter` не містить жодної умови за класом чи підтипом: він експортує будь-який клас, поля якого позначені `@CsvColumn` (тест використовує довільний клас `Ticket`, що не стосується магазину). Алгоритм методу `write(Path, Class<T>, List<? extends T>)`:
+
+- **Пошук полів.** Для класу та всіх його предків (`getSuperclass()`) беруться `getDeclaredFields()`, лишаються поля з `@CsvColumn`. Якщо таких немає, кидається `DataStorageException`.
+- **Порядок.** Поля сортуються за іменем (`Comparator.comparing(Field::getName)`), тому заголовок і значення йдуть в однаковому детермінованому порядку.
+- **Доступ.** Для кожного поля викликається `trySetAccessible()`; якщо доступ заборонено, кидається `DataStorageException` («Немає доступу до поля …»).
+- **Заголовок.** Тексти з `@CsvColumn` екрануються й з'єднуються комами. Клас передається окремим параметром `Class<T>`, щоб заголовок можна було побудувати й для порожнього списку.
+- **Значення.** `field.get(item)` перетворюється через `String.valueOf` (для `double` — крапка без локалі, для enum — ім'я константи) і екранується.
+- **Запис.** Створюється батьківська тека, файл пишеться через `Files.writeString(path, csv, UTF_8, CREATE, TRUNCATE_EXISTING, WRITE)`; роздільник рядків — `System.lineSeparator()`.
+
+```java
+private static String escape(Object value) {
+    String text = String.valueOf(value == null ? "" : value);
+    boolean quoted = text.contains(",") || text.contains("\"")
+            || text.contains("\r") || text.contains("\n");
+    return quoted ? "\"%s\"".formatted(text.replace("\"", "\"\"")) : text;
+}
+```
+
+
+## 8. Формат CSV
+
+**Повний заголовок:** `категорія,назва,ціна,залишок,гарантія`. Файл — UTF-8 без BOM, поля розділені комою, значення `double` записуються з крапкою, категорія — іменем константи enum. Приклад `out/products.csv` (вхід `data/input-export.csv`, 6 коректних записів):
+
+```text
+категорія,назва,ціна,залишок,гарантія
+COMPUTERS,Ноутбук ASUS,35000.5,15,24
+MOBILE,Смартфон,18999.99,25,12
+PERIPHERALS,Миша бездротова,850.0,40,12
+SCREENS,"Монітор 27"" Dell",7200.0,8,36
+PERIPHERALS,"Кабель HDMI, 2 м",199.9,120,6
+OTHER,Флешка 64 ГБ,250.0,60,12
+```
+
+**Екранування в прикладі:** лапка в назві «Монітор 27" Dell» подвоєна, а назва взята в лапки; кома в назві «Кабель HDMI, 2 м» захищена лапками. Категорія «Аксесуари» з вхідного файлу записана як `OTHER`. Запис із перенесенням рядка (перевіряється тестом) виглядає як одне поле на двох фізичних рядках:
+
+```text
+OTHER,"Опис
+у два рядки",99.5,0,0
+```
+
+
+*Рис. 1 — створений файл out/products.csv у Visual Studio Code*
+
+
+## 9. Імпорт і round-trip
+
+**Алгоритм відновлення** (`ProductRecord.readAll(Path)`):
+
+- файл читається цілим текстом: `Files.readString(path, UTF_8)`; помилка читання або неправильне кодування стає `DataStorageException` з `IOException` у `cause`;
+- `CsvParser.parseDocument` посимвольно розбирає документ автоматом станів (`quoted`, `quoteClosed`): кома й перенесення рядка всередині лапок є даними, а `""` дає одну лапку; результат — список записів, а не фізичних рядків;
+- перший запис має збігатися з очікуваним заголовком; повністю порожній файл є помилкою, а файл лише із заголовком дає порожній список;
+- кожен наступний запис перетворює `ProductRecord.fromFields`: перевіряється кількість полів, розбираються категорія (`valueOf`) і числа, а конструктор перевіряє інваріанти;
+- помилка запису дописується номером CSV-запису: «CSV-запис 2: …».
+
+**Порівняння списків.** Початкові записи (`records`) і відновлені (`restored`) порівнюються через `List.equals`, тобто поелементно за `ProductRecord.equals`. Під час запуску з `--export` програма друкує `CSV експортовано: 6 записів, out/products.csv` і `Round-trip: true`; у разі розбіжності вона повертає код завершення 1.
+
+**Доказ у тестах:** `roundTripRestoresEqualRecordsInSameOrder` записує 6 записів (з комою, лапками, багаторядковою назвою та `OTHER`), читає файл і перевіряє рівність списків; `exportedCsvRestoresTheSameRecords` робить те саме на виході контролера.
+
+
+## 10. Помилки
+
+Програма розрізняє три рівні: помилки рядка вхідних даних (`IllegalArgumentException`, рядок потрапляє у звіт із номером, код 0), помилки зберігання даних (`DataStorageException`, `--export` зупиняється, код 1) і помилки параметрів командного рядка (`IllegalArgumentException`, код 2).
+
+| Тип помилки | Повідомлення (приклад) | Cause | Перевірка |
+| --- | --- | --- | --- |
+| Порушення інваріантів моделі | «Ціна має бути скінченною і не від'ємною» | — | `modelRejectsInvalidValues` |
+| Хибна кількість полів | «Очікується 5 полів CSV, отримано 3» | — | `wrongFieldCountIsFormatError` |
+| Хибне число | «Некоректне число у стовпці «ціна»: дорого» | `NumberFormatException` | `badNumberKeepsNumberFormatExceptionAsCause` |
+| Невідома категорія (enum) | «Невідома категорія: PHONES» | `IllegalArgumentException` | `unknownEnumKeepsIllegalArgumentExceptionAsCause` |
+| Значення поза діапазоном | «Некоректні дані запису: …» | `IllegalArgumentException` | `invalidModelValueKeepsCauseFromConstructor` |
+| Незакриті лапки / символ після лапок | «Незакриті CSV-лапки» | — | `rejectsUnclosedQuote`, `rejectsSymbolAfterClosingQuote` |
+| Хибний або відсутній заголовок | «Заголовок CSV не збігається з очікуваним…»; «CSV-файл порожній…» | — | `wrongHeaderIsAnError`, `completelyEmptyFileIsAnError` |
+| Помилка конкретного запису | «CSV-запис 2: …» | `DataStorageException` → `NumberFormatException` | `invalidRecordMessageNamesRecordNumberAndKeepsCause` |
+| Файл відсутній або неправильне UTF-8 | «Не вдалося прочитати CSV: …» | `IOException` (`NoSuchFileException`, `MalformedInputException`) | `missingFileKeepsIoExceptionAsCause`, `invalidUtf8KeepsCharacterCodingExceptionAsCause` |
+| Файл не записується (шлях — тека, батько — файл) | «Не вдалося записати CSV: …» | `IOException` | `fileErrorKeepsIoExceptionAsCause`, `parentThatIsAFileKeepsIoExceptionAsCause`, `exportFileErrorGivesErrorCode` |
+| Клас без `@CsvColumn`; `null` у списку | «Клас … не має полів із @CsvColumn» | — | `classWithoutAnnotatedFieldsIsRejected`, `nullRecordInListIsRejected` |
+| Заборонений доступ до поля | «Немає доступу до поля …», «Не вдалося прочитати поле …» | `IllegalAccessException` | гілки не відтворюються в тестах: для класів проєкту доступ дозволено |
+
+
+## 11. Тестування
 
 | Тестовий клас | Тестів | Що перевіряє |
 | --- | --- | --- |
-| `Lab02ModelTest`, `MainTest` (ЛР №2) | 7 + 4 | валідація моделі, CSV, CLI, текст звіту |
-| `ProductKindTest`, `ProductHierarchyTest`, `ProductEqualityTest`, `Lab03ReportTest` (ЛР №3) | 6 + 12 + 7 + 5 | enum, ієрархія, поліморфний `warrantyCost`, `equals`/`hashCode`, звіт ЛР №3 |
-| `ProductQueriesTest` (нові) | 14 | п'ять запитів, Optional, дублікати, межі, порожній вхід, відсутність мутації |
-| `Lab04ReportTest` (нові) | 7 | префікс звіту, блок ЛР №4, порожній вхід, збіг із циклами |
-| **Разом** | **62** | 41 попередній і 21 новий |
+| `Lab02ModelTest`, `MainTest`, `ProductKindTest`, `ProductHierarchyTest`, `ProductEqualityTest`, `Lab03ReportTest` (ЛР №2, №3) | 7 + 4 + 6 + 12 + 7 + 5 | модель, CLI, ієрархія, enum, рівність, звіти |
+| `ProductQueriesTest`, `Lab04ReportTest` (ЛР №4) | 15 + 7 | п'ять запитів, Optional, еквівалентність звіту (оновлено під групування за категорією) |
+| `RepositoryTest` (нові) | 7 | сховище: порядок, незмінний знімок, `find`, супертип предиката, `null` |
+| `CsvParserTest` (нові) | 11 | лапки, коми, переноси рядків, `CRLF`, помилки формату |
+| `CsvExporterTest` (нові) | 12 | експорт довільного класу: порядок, екранування, UTF-8, порожній список, файлові помилки |
+| `ProductCategoryTest` (нові) | 6 | підписи, відображення на тип, нормалізація, `OTHER` |
+| `ProductRecordTest` (нові) | 20 | валідація, розбір, помилки з `cause`, рівність, round-trip, багаторядкове поле |
+| `Lab05ExportTest` (нові) | 9 | параметр `--export`, відновлення з контролера, звіт не залежить від експорту |
+| **Разом** | **128** | 62 попередні й 66 нових |
 
-**Позитивні випадки:** кожен із п'яти запитів і пошук на наборі з 7 записів; збіг із циклами; блок ЛР №4 у звіті.
+**Позитивні випадки:** експорт і відновлення 6 записів; екранування коми й лапки; експорт довільного класу з успадкованим полем.
 
-**Граничні випадки:** залишок 0 і 1 (межа фільтра); два товари з однаковою ціною (другий критерій); дублікат назви; `limit(0)`, `limit(6)` (усікання) і `limit(100)` (більший за розмір); порожній вхід для всіх запитів.
+**Граничні випадки:** порожній список (лише заголовок) і порожній вхід; файл лише із заголовком проти повністю порожнього файлу; нульові значення ціни, гарантії, залишку; багаторядкове поле; перезапис довшого файлу коротшим; відсутні батьківські теки.
 
-**Негативні випадки:** від'ємний `limit`; `null` замість списку для кожного запиту; `null` замість назви в пошуку; відсутній товар (`Optional.empty()`); окремий тест `queriesDoNotMutateInputCollection` доводить, що запити не змінюють вхідну колекцію.
+**Негативні випадки:** хибна кількість полів, хибне число, хибний enum, хибний заголовок, незакриті лапки, символ після лапок, неправильне UTF-8, відсутній файл, шлях-тека, `null` замість запису чи умови.
 
-**Результат локального запуску:** `Tests run: 62, Failures: 0, Errors: 0, Skipped: 0`, SpotBugs: `BugInstance size is 0`, `BUILD SUCCESS`, `Total time: 6.442 s`.
+**Фізичні рядки й відновлені об'єкти.** У створеному `out/products.csv` 7 фізичних рядків (заголовок і 6 записів) і 6 відновлених об'єктів. У тесті з багаторядковою назвою файл має 8 фізичних рядків (`1 + 6 + 1`), але відновлюється так само 6 об'єктів, бо парсер повертає записи, а не рядки.
+
+**Результат локального запуску:** `Tests run: 128, Failures: 0, Errors: 0, Skipped: 0`, SpotBugs: `BugInstance size is 0`, `BUILD SUCCESS`, `Total time: 7.404 s`.
 
 
-*Рис. 1 — `mvnw.cmd clean verify`: 62 тести, SpotBugs без помилок, BUILD SUCCESS*
+*Рис. 2 — mvnw.cmd clean verify: 128 тестів, SpotBugs без помилок, BUILD SUCCESS*
 
 
-## 11. Інфраструктура
+## 12. Інфраструктура
 
 ```text
 mvnw.cmd clean verify
 chcp 65001
-java -jar target\lab01-4.0.0-all.jar --input data\input.csv --output out\report.txt
+java -jar target\lab01-5.0.0-all.jar --input data\input-export.csv --export out\products.csv
 ```
 
-- Фаза `verify` уже включає `package`, тому окремо `package` не запускається: спільний запуск `verify package` давав два попередження Maven про повторне приєднання артефакту. Maven Wrapper (3.9.9) у репозиторії виправлено ще в ЛР №3 (у `mvnw.cmd` лишались незаповнені шаблони `@@project.version@@`).
-- Виконуваний JAR створює maven-shade-plugin: `target/lab01-4.0.0-all.jar`.
-- Кодування: звіт завжди записується в UTF-8. У консолі Windows з кодовою сторінкою cp866 кирилиця відображається некоректно, тому перед запуском JAR виконується `chcp 65001`. Знаки `?` у виводі тестів Maven — лише відображення в консолі, на результати вони не впливають.
-- CI (`.github/workflows/ci.yml`): матриця ubuntu-latest, windows-latest, macos-latest, виконується `verify` і завантажується JAR-артефакт. Запуск Java CI #22 (після злиття PR #18, коміт `b0866e3`) завершився успішно за 10 хв 45 с, створено 3 артефакти (по одному на ОС).
-- Під час перевірки PR завдання Ubuntu одного разу завершилось помилкою HTTP 429 (Too Many Requests) від Maven Central під час завантаження Maven 3.9.9 Maven Wrapper-ом. Це тимчасове обмеження зовнішнього сервісу, а не помилка коду; після повторного запуску всі три завдання пройшли.
+- Фаза `verify` включає `package`, тому окремо `package` не запускається (спільний запуск дає зайві попередження Maven). Maven Wrapper 3.9.9 забезпечує однаковий запуск Maven на всіх ОС.
+- Виконуваний JAR створює maven-shade-plugin: `target/lab01-5.0.0-all.jar`; створений CSV — `out/products.csv`.
+- **Кодування.** CSV і звіт записуються й читаються в UTF-8 явно (`StandardCharsets.UTF_8`). Для відображення кирилиці в консолі Windows виконується `chcp 65001`.
+- **Роздільники рядків.** Експортер пише `System.lineSeparator()` (CRLF у Windows, LF в Ubuntu і macOS), а `CsvParser` приймає і `\r\n`, і `\n`. Тести перевіряють файли через `readAllLines` і поелементне порівняння, тому однаково проходять на всіх ОС; це підтверджує зелений CI.
+- **CI:** `.github/workflows/ci.yml` запускає `verify` на ubuntu-latest, windows-latest і macos-latest та завантажує JAR. Запуск Java CI #24 для Pull Request #25 завершився успішно за 59 с, створено 3 артефакти (по одному на ОС): https://github.com/ura001/kzp-lab01-ivaniuk/actions/runs/48957901963
+- **Git-тег:** v5.0.0 (версія в `pom.xml` — 5.0.0): https://github.com/ura001/kzp-lab01-ivaniuk/releases/tag/v5.0.0
 
 
-*Рис. 2 — Java CI #22: успішні перевірки на ubuntu-latest, windows-latest і macos-latest, 3 артефакти*
-
-**Git-тег і реліз:** версія в `pom.xml` — 4.0.0, тег `v4.0.0`, реліз `lab_4`: https://github.com/ura001/kzp-lab01-ivaniuk/releases/tag/v4.0.0. Усі запуски CI: https://github.com/ura001/kzp-lab01-ivaniuk/actions.
+*Рис. 3 — Java CI #24: успішні перевірки на ubuntu-latest, windows-latest і macos-latest, 3 артефакти*
 
 
-## 12. GitHub Issues і Pull Request
+## 13. GitHub Issues і Pull Request
 
-Робота виконана в гілці `lab4-streams` репозиторію `ura001/kzp-lab01-ivaniuk`. Pull Request #18 (https://github.com/ura001/kzp-lab01-ivaniuk/pull/18) злито в `main` (коміт `b0866e3`); усі п'ять Issues закрито. Файл `REPORT.md` додано до репозиторію після злиття PR #18.
+Робота виконана в гілці `lab5-export` репозиторію `ura001/kzp-lab01-ivaniuk`. Pull Request #25 «Add CSV export feature and generic product repository» (https://github.com/ura001/kzp-lab01-ivaniuk/pull/25) містить 27 змінених файлів (+1 629, −84); усі три перевірки CI пройшли, конфліктів із `main` немає. Файл `REPORT.md` додано окремим комітом у цю ж гілку до злиття.
 
 | № GitHub Issue | Зміна | Перевірка |
 | --- | --- | --- |
-| #13 п'ять запитів | `ProductQueries`: `inStock`, `names`, `stockValueByKind`, `priceStatistics`, `topByPrice`; цикли в `StoreController` замінено потоками | `ProductQueriesTest`, `Lab04ReportTest`; `Tests run: 62` |
-| #14 Optional-пошук | `ProductQueries.findByName`: `findFirst`, порожній `Optional` для відсутнього товару | тести знайденого, відсутнього, дубльованого ключа і `null` |
-| #15 тести | `ProductQueriesTest` (14), `Lab04ReportTest` (7), набір `data/input-queries.csv` | 62 тести, 0 помилок, 0 пропусків; усі 41 попередній тест проходять |
-| #16 документація | `README.md`, `REPORT.md`, Javadoc класу `ProductQueries` | перегляд файлів у PR |
-| #17 перевірка CI і JAR | запуск CI на трьох ОС, створення JAR `lab01-4.0.0-all.jar` | Java CI #22: Success, 3 артефакти |
-| PR #18 | злиття `lab4-streams` у `main` (коміт `b0866e3`) | локальний `clean verify` і CI на трьох ОС |
+| #19 сховище | `Repository<T>`, `DataStorageException`; `StoreController` зберігає товари в `Repository<Product>` | `RepositoryTest` (7), `Lab05ExportTest` |
+| #20 анотація й експортер | `@CsvColumn`, `CsvExporter`, enum `ProductCategory`, групування за категорією | `CsvExporterTest` (12), `ProductCategoryTest` (6), `ProductQueriesTest` |
+| #21 імпорт | `CsvParser`, `ProductRecord.fromCsv`/`fromFields`/`readAll`, параметр `--export` і перевірка round-trip | `CsvParserTest` (11), `ProductRecordTest` (20), `Lab05ExportTest` (9) |
+| #22 тести | 66 нових тестів, оновлено два попередні місця під зауваження до ЛР №4 | `Tests run: 128`, 0 помилок |
+| #23 документація | `README.md`, `REPORT.md`, Javadoc нових класів | перегляд файлів у PR |
+| #24 CI | запуск `verify` на трьох ОС, JAR і CSV-артефакт | Java CI #24: Success, 59 с, 3 артефакти |
+| PR #25 | 27 файлів: сховище, експорт, імпорт, категорії, тести, документація | локальний `clean verify` і CI на трьох ОС |
 
 
-*Рис. 3 — закриті GitHub Issues #13–#17, пов'язані з Pull Request #18*
+*Рис. 4 — GitHub Issues #19–#24 для лабораторної роботи № 5*
 
 
-## 13. Порівняння реалізацій
-
-**Що стало читабельнішим.** У циклі `calculateSummary` в одному блоці змішувалися три накопичувачі й окрема перевірка порожнього списку. У потоковій версії кожен показник описано окремим виразом (`average`, `max`, `sum`), а випадок порожнього списку вирішує `orElse`. Запити в `ProductQueries` мають по одному результату, тому кожен тестується окремо, а форматування лишилось в іншому шарі (`StoreController`).
-
-**Що не варто оцінювати лише кількістю рядків.** Потокова версія `calculateSummary` не коротша за цикл, а проходить колекцію тричі замість одного разу. На наших даних різниця неістотна, а на великих наборах її слід вимірювати окремо. Читабельність визначається тим, наскільки очевидно з коду, що саме обчислюється, а не кількістю символів.
-
-**Де цикл залишено свідомо.** Читання CSV потребує номера кожного рядка й накопичення помилок: потік змусив би змінювати зовнішні списки з лямбди (небажаний побічний ефект) або вводити додатковий тип результату. Тут цикл простіший і чесніший.
-
-**Обмеження потоків.** Налагодження конвеєра складніше (довші стеки викликів, менш зручні точки зупину). Сума `double` за компенсованим сумуванням може відрізнятися від простого циклу в останніх розрядах, тому точне порівняння дробових результатів у тестах потребує допуску.
+*Рис. 5 — Pull Request #25: усі перевірки пройшли, конфліктів немає*
 
 
-## 14. Академічна доброчесність
+## 14. Порівняння стану
 
-Роботу виконано відповідно до вимог академічної доброчесності та правил кафедри ЕОМ НУ «Львівська політехніка». Інтерактивний асистент ШІ (Gemini) використовувався як технічний консультант під час проєктування потокових запитів у ProductQueries, рефакторингу циклів у StoreController на Stream API без зміни попередніх звітів, підготовки тестів JUnit 5 та структурування відповідей у звіті. Автор самостійно реалізував, адаптував і перевірив код у VS Code, PowerShell і GitHub Desktop, проконтролював проходження 62 тестів та SpotBugs, закрив Issues #13–#17, виконав злиття PR #18 (коміт b0866e3), оформив реліз v4.0.0, перевірив успішний запуск Java CI #22 після повторного прогону через тимчасову HTTP 429 від Maven Central і повністю розуміє реалізоване рішення.
+**Доказ, що попередній звіт і дані не втрачено:**
+
+| Що перевірялось | Результат |
+| --- | --- |
+| Текст звітів ЛР №2 і ЛР №3 для контрольного набору | незмінний; `Lab04ReportTest.previousReportTextIsUnchangedPrefix` порівнює його з початком нового звіту |
+| Вхідні файли `data/input.csv` і `data/input-queries.csv` | не змінювались; додано лише `data/input-export.csv` |
+| Показники контрольного набору | 3 коректні записи, середня ціна 18283.50, гарантія 24 міс., 80 шт., 2 помилки, гарантійна вартість 3432.78, унікальних 3, у наявності 3, сума цін 54850.49 — без змін |
+| Звіт із експортом і без нього | однаковий (`reportDoesNotDependOnExport`) |
+| Попередні тести (62) | усі присутні й проходять; змінено лише два місця під зауваження до ЛР №4 |
+
+**Єдина змінена лінія звіту** — вартість складу, яку тепер групує категорія (загальна сума 1000007.25 не змінилась, 525007.50 + 474999.75 = 1000007.25):
+
+| До (ЛР №4) | Після (ЛР №5) |
+| --- | --- |
+| `Вартість складу за типами: {портативна техніка=1000007.25, периферія=34000.00}` | `Вартість складу за категоріями: {Комп'ютери=525007.50, Мобільні пристрої=474999.75, Периферія=34000.00}` |
+
+**Змінені попередні тести:** у `Lab04ReportTest` оновлено очікуваний рядок вартості складу та порожнього входу; у `ProductQueriesTest` тест `groupsStockValueByKind` замінено на `groupsStockValueByCategory` і `unknownCategoryIsGroupedAsOther`, виклики `stockValueByKind` перейменовано. Решта перевірок не змінювалась.
 
 
-## 15. Відповіді на контрольні питання
+## 15. Академічна доброчесність
 
-**1. Чим потік відрізняється від колекції?
+Роботу виконано відповідно до вимог академічної доброчессті та правил кафедри ЕОМ НУ «Львівська політехніка». Інтерактивний асистент ШІ (Gemini) використовувався як технічний консультант під час проєктування параметризованого сховища Repository<T>, анотації @CsvColumn, рефлексивного CsvExporter, автомата розбору CsvParser, ProductRecord із DataStorageException, урахування зауваження до ЛР №4 через ProductCategory, підготовки тестів JUnit 5 та структурування звіту й відповідей на контрольні питання. Автор самостійно реалізував, адаптував і перевірив код у Visual Studio Code, PowerShell і GitHub Desktop, проконтролював проходження 128 тестів і SpotBugs, оформив Issues #19–#24, відкрив PR #25 у гілці lab5-export, перевірив успішний запуск Java CI #24 (59 с, 3 артефакти) на трьох ОС та тег v5.0.0 і повністю розумію реалізоване рішення.
 
-Колекція (List<Product>) зберігає елементи в пам'яті. Потік (Stream) нічого не зберігає: це опис обчислення над джерелом, яке запускає кінцева операція. Колекцію можна читати скільки завгодно разів, а потік одноразовий: після кінцевої операції він закритий, і повторне використання дає IllegalStateException. Тому для кожного запиту stream() викликається заново.Кожен метод ProductQueries через streamOf(products) створює власний потік над тим самим списком товарів, а сам список не змінюється (тест queriesDoNotMutateInputCollection). Незалежні запити без побічних ефектів. Обмеження: потік не можна зберегти в полі й використати двічі, і в нього немає доступу за індексом.
 
-**2. Які частини має типовий конвеєр Stream API?
+## 16. Відповіді на контрольні питання
 
-Конвеєр складається з джерела, проміжних операцій і кінцевої операції. Джерело дає елементи, кожна проміжна операція повертає новий потік, а кінцева операція запускає все обчислення й повертає результат. У topByPrice: products.stream() — джерело, sorted(...) і limit(...) — проміжні операції, toList() — кінцева. Чіткий поділ ролей кроків. Обмеження: якщо забути кінцеву операцію, нічого не виконається, і помилки не буде.
+**1. Яку проблему розв'язує параметр типу в Repository<T>?
 
-**3. Чому проміжні операції називають лінивими?
+Параметр типу T — це «місце для типу», яке визначається під час створення об'єкта: Repository<Product>, Repository<ProductRecord>. Компілятор підставляє T у сигнатури add(T), all() (List<T>) і find(Predicate<? super T>) та перевіряє типи під час компіляції без приведень. У StoreController сховище оголошено як Repository<Product>, і додати до нього рядок не вдасться; RepositoryTest використовує Repository<String> та Repository<Integer>, а Lab05ExportTest — Repository<ProductRecord>. Один клас працює з різними типами без дублювання й без ClassCastException. Обмеження: через стирання типів T недоступний під час виконання, тому new T() або instanceof T неможливі.
 
-Проміжні операції (filter, map, sorted, limit) лише додають крок до конвеєра й не опрацьовують елементів. Обчислення стартує після виклику кінцевої операції. Елементи проходять конвеєр по одному, тому деякі операції можуть зупинитися раніше (короткозамкнені); виняток — sorted, якому потрібні всі елементи. У findByName пара filter(...) і findFirst() зупиняється на першому збігу: для «Миша бездротова» береться запис із залишком 40, наступні не перевіряються. Економія роботи й можливість об'єднувати кроки. Обмеження: побічні ефекти в лямбдах виконуються в непередбачуваний момент, тому їх там не розміщують.
+**2. Чим параметризований клас відрізняється від raw type?
 
-**4. Що робить filter і який тип має його предикат?
+Repository<Product> — параметризований тип із відомим T, а raw type — це Repository без аргументу типу. Для raw type компілятор не перевіряє типи: add приймає Object, а помилка проявляється лише як ClassCastException під час виконання, і з'являється попередження unchecked. Ілюстративно: у raw Repository можна було б покласти рядок серед товарів, і збій стався б, коли код спробує прочитати цей елемент як Product. У проєкті скрізь вказано аргумент типу. Параметризований тип переносить помилки на етап компіляції. Raw types існують лише для сумісності зі старим кодом і в новому коді не застосовуються.
 
-filter залишає елементи, для яких предикат повертає true. Предикат має тип Predicate<T> з методом boolean test(T). Створює новий потік підмножини у початковому порядку й не змінює джерело. У inStock умова product -> product.getStock() > 0: у наборі з 7 записів «Ноутбук Lenovo» із залишком 0 відсікається, а «Клавіатура» із залишком 1 (межа) залишається, тож результат — 6 товарів. Проста й зрозуміла умова. Обмеження: умова не повинна змінювати елементи чи зовнішній стан; складну умову краще виносити в окремий метод.
+**3. Навіщо Predicate<? super T> у методі пошуку?
+
+Predicate<? super T> приймає предикат для T або для будь-якого його супертипу. Метод find лише передає елементи типу T у предикат, тому предикат, який уміє працювати з більш загальним типом, теж підходить (принцип «consumer super»). 
+Тест findAcceptsPredicateOfSupertype застосовує Predicate<Object> до Repository<String>. Предикати можна використовувати повторно для різних типів. Обмеження: усередині такого предиката доступні лише методи супертипу.
+
+**4. Чому all() має повертати незмінний знімок?
+
+all() повертає List.copyOf(items) — незмінну копію стану сховища на момент виклику. Подальші додавання у сховище не впливають на вже отриманий знімок, а спроба змінити знімок викликає UnsupportedOperationException. 
+Тести snapshotIsImmutable і laterAdditionsDoNotChangeEarlierSnapshot; StoreController бере products = repository.all() і безпечно передає його запитам. Захист інваріантів сховища й відсутність ConcurrentModificationException. Обмеження: кожен виклик копіює дані (витрати пам'яті й часу пропорційні розміру).
+
+**5. Що таке checked exception і коли він доречний у цій роботі?
+
+Checked exception — виняток, який компілятор змушує обробити або оголосити в throws; це нащадок Exception, що не є RuntimeException. DataStorageException саме такий. Метод, який може його кинути, має в сигнатурі throws DataStorageException, і викликаюча сторона мусить вирішити, що робити. CsvExporter.write(...) та ProductRecord.readAll(...) кидають його при помилках файлів чи формату, а StoreController.exportProducts ловить, друкує повідомлення з причиною й повертає код 1. Порушення інваріантів лишається IllegalArgumentException. Checked доречний для очікуваних збоїв середовища (файл, формат), які програма може обробити. Обмеження: збільшує обсяг коду в сигнатурах і блоках catch.
  
-**5. Чим map відрізняється від mapToDouble?
+**6. Для чого зберігати cause власного винятку?
 
-map(Function<T, R>) перетворює елемент у значення іншого типу й повертає Stream<R>, а mapToDouble повертає DoubleStream із примітивними double. mapToDouble не пакує числа в Double і дає числові операції sum(), average(), max().names використовує map(Product::getName) і повертає Stream<String>, а calculateTotalWarrantyCost — mapToDouble(Product::warrantyCost).sum(). Числові потоки зручні для агрегацій і не створюють зайвих об'єктів. Обмеження: набір операцій у них вужчий, а для нечислових результатів потрібен map.
+cause — першопричина, передана конструктору DataStorageException(message, cause) і доступна через getCause(). Створюється ланцюжок винятків: власне повідомлення пояснює контекст, а cause зберігає низькорівневу помилку та її стек. Для значення «дорого» у стовпці «ціна» виникає NumberFormatException, яку огорнуто в DataStorageException («Некоректне число у стовпці «ціна»»); тест badNumberKeepsNumberFormatExceptionAsCause перевіряє причину. У readAll помилка запису огортається ще раз, і тест перевіряє getCause().getCause(). Діагностика не втрачає деталей. Обмеження: причину треба явно передавати в кожному місці перетворення, інакше вона губиться.
 
-**6. Для чого застосовується distinct і від чого залежить його результат?
+**7. Чим Path і Files кращі за складання шляху рядком?
 
-distinct залишає лише різні елементи за equals і hashCode. Операція запам'ятовує вже побачені елементи й зберігає порядок першої появи.  Product.equals порівнює підтип і назву, тому два записи «Миша бездротова» (залишки 40 і 5) є одним елементом, і набір із 7 записів дає 6 унікальних товарів. У звіті це рахує new HashSet<>(products).size(), а products.stream().distinct().count() дав би те саме; у запитах ЛР №4 distinct не використовується. Результат повністю залежить від коректної рівності з ЛР №3; обмеження: потрібна пам'ять під множину побачених елементів.
+Path — незалежне від ОС подання шляху, Files — статичні операції над файлами та теками. Path.of("out", "products.csv") підставляє роздільник поточної ОС (\ або /), а resolve і getParent не вимагають ручного складання рядків; Files викидає конкретні підкласи IOException. CsvExporter створює батьківську теку (Files.createDirectories) і пише Files.writeString(path, csv, UTF_8, CREATE, TRUNCATE_EXISTING, WRITE); тести складають шляхи через directory.resolve(...) із @TempDir. Код однаково працює в Windows, Ubuntu і macOS. Обмеження: Path сам не гарантує існування файла, його треба перевіряти або обробляти IOException.
 
-**7. Чому порядок sorted().limit(N) відрізняється від limit(N).sorted()?
+**8. Чому кодування потрібно задавати і під час запису, і під час читання?
 
-Порядок операцій визначає, до яких елементів застосовується наступна. sorted(...).limit(N) впорядковує всі елементи й бере N перших, а limit(N).sorted(...) спочатку бере N перших за вхідним порядком і сортує лише їх. На 7 записах правильний top-5 — Ноутбук ASUS, Ноутбук Lenovo, Смартфон, Монітор AOC, Клавіатура. За limit(5).sorted(...) взялися б перші п'ять із вхідного порядку (ASUS, Lenovo, Смартфон, Миша, Клавіатура), і «Монітор AOC» (7200.00) випав би, а «Миша» (850.00) потрапила б у результат. Правильний порядок дає потрібний результат. Обмеження: sorted потребує всіх елементів у пам'яті, тому на великих наборах він дорогий.
+Кодування — правило перетворення символів у байти й назад. Файл зберігає лише байти. Якщо записати UTF-8, а прочитати в іншому кодуванні (наприклад, cp1251 чи cp866), кирилиця спотвориться. CsvExporter пише з StandardCharsets.UTF_8, а ProductRecord.readAll читає Files.readString(path, UTF_8); тест writesUtf8Bytes перевіряє байти UTF-8 заголовка, а invalidUtf8KeepsCharacterCodingExceptionAsCause — реакцію на некоректні байти. Однакова поведінка на всіх ОС незалежно від кодування за замовчуванням. Обмеження: файл без BOM деякі програми (наприклад, старі версії Excel) відкривають неправильно.
 
-**8. Яку роль виконує кінцева операція?
+**9. Що роблять @Retention(RUNTIME) і @Target(FIELD)?
 
-Кінцева операція запускає конвеєр і повертає результат або виконує дію; після неї потік закритий. До її виклику проміжні операції лише описані; вона вимагає елементи в конвеєра й збирає результат. toList() в inStock, findFirst() у findByName, collect(summarizingDouble(...)) у priceStatistics. Саме вона визначає тип результату. Обмеження: без неї обчислення не відбувається, а повторно потік використати не можна.
+@Retention(RetentionPolicy.RUNTIME) зберігає анотацію в class-файлі й робить її доступною під час виконання, а @Target(ElementType.FIELD) дозволяє ставити її лише на поля. Рефлексія field.getAnnotation(CsvColumn.class) повертає значення тільки для RUNTIME-анотації; на метод чи клас компілятор @CsvColumn не пропустить. Усі п'ять полів ProductRecord мають @CsvColumn("…"), а CsvExporter читає їх рефлексією. Анотацію не можна поставити не туди, і вона доступна для читання. Обмеження: RUNTIME-метадані трохи збільшують class-файл.
 
-**9. Коли застосовується Collectors.joining?
+**10. Чому анотація не виконує експорт сама?
 
-joining об'єднує текстові елементи потоку в один рядок із необов'язковим роздільником, префіксом і суфіксом. Приймає лише CharSequence, тому перед ним потрібен map у рядок. У StoreController вартість складу формується як map(entry -> "%s=%.2f") і collect(Collectors.joining(", ", "{", "}")), що дає {портативна техніка=1000007.25, периферія=34000.00}; для рядків розподілу за типами використано joining() без аргументів. Замінює ручний StringBuilder. Обмеження: працює тільки з рядками; для порожнього потоку повертає лише префікс і суфікс, наприклад {}.
-
-**10. Як groupingBy будує карту груп?
-
-**groupingBy(classifier, mapFactory, downstream) розподіляє елементи за ключем і застосовує downstream-колектор до кожної групи. Для кожного елемента обчислюється ключ, елемент потрапляє в групу цього ключа; без downstream група збирається в список, а mapFactory задає тип карти. У stockValueByKind ключ — Product::getKind, карта — EnumMap, downstream — summingDouble(price * stock); ключі йдуть у порядку констант ProductKind. Явний тип ключа й стабільний порядок завдяки EnumMap. Обмеження: типи без товарів у карті відсутні, тому під час виводу потрібен getOrDefault, як у розподілі за типами.
+Анотація — метадані, декларація без поведінки. Вона нічого не робить, доки інший код не прочитає її через рефлексію. @CsvColumn("назва") лише повідомляє, що поле є стовпцем із заголовком «назва», а порядок, екранування й запис виконує CsvExporter; той самий експортер працює з ProductRecord і з тестовим класом Ticket. Розділення відповідальності й повторне використання експортера. Обмеження: забута анотація проявиться лише під час виконання (клас без анотацій дає DataStorageException).
  
-**11. Як отримати суму в кожній групі через downstream collector?
+**11. Чим getDeclaredFields() відрізняється від отримання публічних полів?
 
-Downstream collector згортає кожну групу в одне значення: summingDouble, counting, averagingDouble та інші. groupingBy(key, summingDouble(f)) додає значення f для всіх елементів групи. summingDouble(p -> p.getPrice() * p.getStock()): для «портативної техніки» 35000.50 × 15 + 18999.99 × 25 = 1000007.25 (Ноутбук Lenovo із залишком 0 додає нуль), для «периферії» 97100.00. Для розподілу за типами використано counting().Один прохід без ручної карти. Обмеження: сума double має похибку округлення, тому в тестах порівняння виконується з допуском.
+getDeclaredFields() повертає всі поля, оголошені в самому класі (будь-якого рівня доступу, зокрема private), але не успадковані, а getFields() — лише публічні, включно з успадкованими. Поля ProductRecord приватні, тому getFields() їх не знайшов би; успадковані поля доводиться збирати, піднімаючись ланцюжком getSuperclass(). CsvExporter проходить клас і його предків та збирає анотовані приватні поля; у тесті клас Ticket експортує успадковане поле id з Base. Інкапсуляція не порушується: гетери для експорту не потрібні. Обмеження: для читання приватних полів потрібен trySetAccessible, який може бути заборонений.
 
-**12. Які показники містить DoubleSummaryStatistics?
+**12. Навіщо перевіряти trySetAccessible()?
 
-Це об'єкт, який накопичує кількість, суму, мінімум, максимум і середнє для значень double. Створюється через Collectors.summarizingDouble або DoubleStream.summaryStatistics(); значення читаються методами getCount, getSum, getMin, getMax, getAverage. Для цін набору з 7 записів: кількість 7, мін 850.00, макс 35000.50, сума 99150.99, середня 14164.43. Усі показники за один прохід. Обмеження: це змінюваний об'єкт, а getAverage() для порожнього набору дає 0.0, що легко сплутати з реальним середнім.
+trySetAccessible() намагається зробити приватне поле доступним для рефлексії й повертає false, якщо цьому заважають правила модулів (на відміну від setAccessible, який кидає виняток). Експортер перевіряє результат і при false кидає DataStorageException із назвою поля. Перевірка є в CsvExporter.annotatedFields. Гілку false у тестах відтворити не вдалося, бо для класів проєкту доступ дозволений. Помилка стає зрозумілою, а не випадковим винятком. Обмеження: ця гілка не покрита тестом.
 
-**13. Які значення має статистика для порожнього потоку?
+**13. Чому порядок полів для CSV потрібно зробити детермінованим?
 
-Для порожнього потоку count = 0, sum = 0.0, average = 0.0, min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY. Нескінченності є нейтральними початковими значеннями для мінімуму й максимуму, які ніхто не замінив реальним числом. Тест emptyInputGivesEmptyResultsEverywhere перевіряє ці значення для priceStatistics(List.of()), а звіт у такому випадку друкує «Статистика ціни: немає даних» замість мін=Infinity. Безпечна обробка потребує явної перевірки getCount() == 0; інакше у звіт потрапить Infinity без пояснення.
+Детермінований порядок означає, що стовпці завжди йдуть в одному й тому самому порядку. Документація getDeclaredFields() не гарантує порядок, тому поля сортуються за іменем (Comparator.comparing(Field::getName)). 
+Заголовок завжди категорія,назва,ціна,залишок,гарантія (імена category, name, price, stock, warrantyMonths); ProductRecord.fromFields читає поля за тими самими індексами, а headerFollowsSortedJavaNamesWithAnnotationText фіксує порядок. Файл відтворюваний і придатний для імпорту. Обмеження: порядок не збігається з описом варіанта, а перейменування Java-поля змінює порядок стовпців.
 
-**14. Як утворюється складений компаратор?
+**14. Чому split(",") не підходить для загального CSV?
 
-Складений компаратор поєднує основний критерій із додатковими, які застосовуються за рівності попередніх. comparingDouble(keyExtractor) будує порівняння за числовим ключем, reversed() змінює його напрямок, thenComparing(keyExtractor) додає наступний критерій. BY_PRICE_THEN_NAME: ціна за спаданням, а за однакової ціни 35000.50 «Ноутбук ASUS» стоїть перед «Ноутбуком Lenovo» за назвою. Декларативний запис, який можна винести в іменовану константу. Обмеження: String.compareTo порівнює за кодами символів, а не за правилами української мови.
+split розрізає рядок за кожною комою й нічого не знає про лапки. У CSV кома в лапках є даними, а перенесення рядка в лапках не завершує запис; крім того, split працює з одним рядком, а не з усім документом. Для "Кабель HDMI, 2 м",120 split дає 3 частини замість 2 (тест plainSplitWouldBreakQuotedComma); CsvParser читає документ посимвольно автоматом станів quoted/quoteClosed. Правильно розбираються лапки, коми й переноси рядків. Обмеження: код складніший, а парсер навмисно суворий (символ після закритих лапок — помилка).
 
-**15. Чому reversed() потрібно застосовувати до окремого ключа до thenComparing?
+**15. Як екрануються кома, лапка й перенесення рядка в CSV?
 
-reversed() змінює напрямок усього компаратора, до якого його викликали. Якщо викликати його після thenComparing, обернеться і другий критерій. 
+Поле, що містить кому, лапку або перенесення рядка, береться в лапки, а кожна лапка всередині подвоюється. escape перевіряє наявність ,, ", \r чи \n; якщо знайдено, значення береться в лапки з подвоєнням внутрішніх лапок; інші поля лишаються без лапок. Кабель HDMI, 2 м → "Кабель HDMI, 2 м"; Монітор 27" Dell → "Монітор 27"" Dell"; назва з переносом стає одним полем на двох фізичних рядках. Формат однозначно відновлюється назад. Обмеження: фізичних рядків у файлі може бути більше, ніж записів.
 
-Запис comparingDouble(price).thenComparing(name).reversed() поставив би «Ноутбук Lenovo» перед «Ноутбуком ASUS», а правильний запис, де reversed() стоїть одразу після comparingDouble, дає ASUS першим; це перевіряє тест ordersTopByPriceDescendingThenByName. Помилка не викликає винятку, тому без тесту на рівний основний ключ її легко пропустити.
+**16. Чому порожній список потребує окремого параметра Class<T>?
 
-**16. Яку проблему розв'язує Optional у методі пошуку?
+Class<T> — об'єкт, що описує тип записів. Через стирання типів у List<? extends T> під час виконання немає інформації про T, а в порожньому списку немає жодного елемента, у якого можна запитати getClass(). CsvExporter.write(path, ProductRecord.class, List.of()) записує лише заголовок (тести writesHeaderOnlyForEmptyList, headerOnlyFileGivesEmptyList); так само працює --export на порожньому вході. Файл коректний навіть без даних. Обмеження: додатковий аргумент, який потрібно узгоджувати зі списком.
 
-Optional<T> явно показує, що результат може бути відсутнім. Метод повертає Optional замість null, тому викликаючий код змушений вибрати поведінку для порожнього результату. findByName(products, "Планшет") повертає Optional.empty(), а findByName(products, "Смартфон") — Optional з товаром. Немає NullPointerException через забуту перевірку. Обмеження: Optional не зберігають у полях сутності, а Product його й не містить.
+**17. Чим універсальний експортер відрізняється від предметного fromCsv?
 
-**17. Чим відрізняються orElse, orElseThrow і ifPresent?
+CsvExporter — загальний: працює з будь-яким класом з @CsvColumn і не знає про Product. ProductRecord.fromCsv — предметний: знає порядок полів, типи, enum і правила валідності. Експортер читає значення рефлексією й записує; fromFields перетворює рядки на числа та enum і викликає конструктор з перевірками. Той самий CsvExporter експортує ProductRecord і тестовий Ticket, а розбір у зворотному напрямку є лише в ProductRecord. Експорт перевикористовується. Обмеження: імпорт не універсальний, для кожного класу потрібен власний розбір, узгоджений із порядком стовпців.
 
-orElse(x) повертає значення або x, orElseThrow() повертає значення або кидає виняток, ifPresent(action) виконує дію лише за наявності значення й нічого не повертає. Аргумент orElse обчислюється завжди (для дорогих значень існує orElseGet), orElseThrow застосовують, коли відсутність є помилкою, а ifPresent — коли результат не потрібен. У тесті duplicateNameReturnsFirstRecordInOriginalOrder використано orElseThrow(), бо товар має бути знайдений. Для виводу можна було б записати found.map(Product::getName).orElse("Не знайдено"), але в коді проєкту такого виклику немає. Різна політика для різних ситуацій. Обмеження: orElseThrow() без аргументів кидає NoSuchElementException без пояснення, тому в робочому коді краще вказувати власний виняток.
+**18. Які рівні помилок розрізняє програма?
 
-**18. Чому накопичення результату через зовнішній змінний список у forEach небажане?
+Три рівні: помилки рядка вхідних даних, помилки зберігання даних і помилки параметрів командного рядка. Рядок із хибними даними (IllegalArgumentException) пропускається й потрапляє у звіт із номером; DataStorageException зупиняє експорт із повідомленням, причиною та кодом 1; хибний параметр дає IllegalArgumentException і код 2. Рядок «Клавіатура;Периферія;-500.00;12;5» дає «Рядок 4: …» у звіті, --export у теку повертає код 1 (exportFileErrorGivesErrorCode), а --export без шляху — помилку параметрів. Кожен збій має зрозумілу реакцію. Обмеження: рівні потрібно підтримувати узгодженими під час розвитку коду.
 
-Додавання елементів у зовнішній список із forEach є побічним ефектом лямбди. Лямбда змінює стан поза потоком: це приховує намір запиту, ускладнює тестування і є небезпечним у паралельному потоці, де ArrayList не потокобезпечний. Небажано: List<String> names = new ArrayList<>(); products.stream().forEach(p -> names.add(p.getName()));. У проєкті, як у names: products.stream().map(Product::getName).toList().Чистий запит без побічних ефектів. Обмеження: toList() повертає незмінний список, і для змін потрібна явна копія new ArrayList<>(result).
+**19. Що доводить тест round-trip?
 
-**19. Які властивості мають бути перевірені під час рефакторингу циклу на потік?
+Round-trip — це експорт даних у файл, читання назад і порівняння з початковими. Тест доводить, що кодування, екранування, парсер, порядок стовпців і числа не втрачають дані: початкові й відновлені списки рівні за equals. roundTripRestoresEqualRecordsInSameOrder записує 6 записів (кома, лапки, багаторядкова назва, OTHER), читає файл і порівнює списки; CLI друкує Round-trip: true. Це найсильніший доказ узгодженості запису й читання. Обмеження: він не доводить сумісності з зовнішніми програмами, а симетричну помилку в обох напрямках може не помітити, тому додатково перевіряються конкретні рядки.
 
-Рефакторинг безпечний, якщо поведінка збережена на контрольному, порожньому та крайових наборах. Перевіряються порядок елементів, суми, кількості, мінімум, максимум і середнє, дублікати, порожній результат пошуку, limit(0), limit(N) і завеликий N, відсутність мутації вхідної колекції та проходження всіх попередніх тестів.  Lab04ReportTest порівнює префікс звіту й підсумки з циклами; ProductQueriesTest перевіряє дублікат «Миша бездротова», межу залишку 0 і 1, limit 0, 6, 100 і -1, порожній вхід і відсутність мутації; 41 попередній тест проходить без змін. Тести доводять збіг лише на перевірених наборах, а дробові суми порівнюються з допуском 1e-9.
+**20. Чому виняток не можна поглинати порожнім catch?
 
-**20. За яких умов паралельний потік може бути виправданим?
-
-parallelStream() ділить дані на частини й обробляє їх у кількох потоках спільного пулу. Він виправданий за великого обсягу даних, дорогої операції на елемент, асоціативних операцій без спільного змінного стану, джерела, що добре ділиться (ArrayList), і лише після вимірювання часу. Для 3–7 записів магазину паралельний потік недоцільний: накладні витрати перевищують виграш, а порядок додавання double може змінити останні розряди суми. У роботі використано послідовний stream(), експеримент із parallelStream() (завдання із зірочкою) не виконувався. На великих даних можливе прискорення. Обмеження: результат залежить від обладнання й не узагальнюється на малі набори; спільний змінний стан небезпечний.
-
+Порожній catch ковтає помилку без жодної реакції. Програма продовжує працювати з хибним станом, користувач не знає про збій, а діагностична інформація втрачається. У проєкті кожен catch або повертає код помилки з повідомленням (StoreController), або огортає виняток у DataStorageException із cause (CsvExporter, ProductRecord). Помилки видимі й перевіряються тестами. Обмеження: для кожного рівня потрібно продумати, що саме робити з помилкою.
 
 
-## 16. Висновки
 
-У результаті лабораторної роботи №4 (Варіант №10 — «Магазин техніки») основні цикли обчислень замінено декларативними конвеєрами Stream API: реалізовано п'ять запитів (`filter`, `map`, `groupingBy`, `summarizingDouble`, `sorted` + `limit`) і пошук через `Optional` у класі `ProductQueries`, а підсумки в `StoreController` переписано потоками. Зовнішній формат звіту, вхідні дані та показники ЛР №2 і ЛР №3 збережено, нові результати дописано в кінець звіту. Пройдено 62 тести JUnit 5 (41 попередній і 21 новий) і SpotBugs без помилок, CI на ubuntu-latest, windows-latest і macos-latest зелений (Java CI #22). Цикл читання CSV залишено свідомо, бо він потребує номерів рядків і накопичення помилок. Клас `ProductQueries` стане основою для наступної роботи, де запити використовуватимуться для обробки помилок, файлів і експорту даних.
+## 17. Висновки
+
+У результаті лабораторної роботи №5 (Варіант №10 — «Магазин техніки») додано типобезпечне сховище `Repository<T>`, власний перевірений виняток `DataStorageException` із першопричиною, анотацію `@CsvColumn` та універсальний рефлексивний `CsvExporter`. Товари записуються в UTF-8 CSV з екрануванням ком, лапок і переносів рядків і відновлюються без втрат: round-trip доведено тестами та перевіркою в CLI. Враховано зауваження до ЛР №4: вартість складу групується за категорією `ProductCategory`. Попередній звіт і вхідні дані збережено, пройдено 128 тестів і SpotBugs без помилок, CI на ubuntu-latest, windows-latest і macos-latest зелений (Java CI #24).
+
+Створений файл `out/products.csv` має стабільний заголовок і порядок стовпців, тому стає узгодженим входом для наступного програмного блоку: його можна прочитати через `ProductRecord.readAll`, передати іншій програмі чи використати як вхідні дані для подальшої обробки.
