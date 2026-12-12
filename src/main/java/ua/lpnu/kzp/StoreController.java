@@ -60,7 +60,7 @@ public final class StoreController {
             return 1;
         }
 
-        List<Product> products = new ArrayList<>();
+        Repository<Product> repository = new Repository<>();
         List<String> errors = new ArrayList<>();
 
         for (int i = 0; i < lines.size(); i++) {
@@ -69,12 +69,13 @@ public final class StoreController {
                 continue;
             }
             try {
-                products.add(Product.fromCsv(rawLine));
+                repository.add(Product.fromCsv(rawLine));
             } catch (IllegalArgumentException e) {
                 errors.add("Рядок %d: %s".formatted(i + 1, e.getMessage()));
             }
         }
 
+        List<Product> products = repository.all();
         StoreSummary summary = calculateSummary(products);
         String report = formatReport(summary, errors, products);
         System.out.print(report);
@@ -90,7 +91,31 @@ public final class StoreController {
             return 1;
         }
 
+        if (options.exportPath() != null) {
+            return exportProducts(options.exportPath(), products);
+        }
         return 0;
+    }
+
+    /* Експортує товари в CSV, читає файл назад і повідомляє, чи збігаються відновлені записи з початковими. */
+    private int exportProducts(Path path, List<Product> products) {
+        List<ProductRecord> records = products.stream()
+                .map(ProductRecord::from)
+                .toList();
+        try {
+            CsvExporter.write(path, ProductRecord.class, records);
+            List<ProductRecord> restored = ProductRecord.readAll(path);
+            boolean same = records.equals(restored);
+            System.out.printf(Locale.ROOT, "CSV експортовано: %d записів, %s%n", records.size(), path);
+            System.out.printf(Locale.ROOT, "Round-trip: %s%n", same);
+            return same ? 0 : 1;
+        } catch (DataStorageException e) {
+            System.err.printf(Locale.ROOT, "Помилка експорту CSV: %s%n", e.getMessage());
+            if (e.getCause() != null) {
+                System.err.printf(Locale.ROOT, "Причина: %s%n", e.getCause());
+            }
+            return 1;
+        }
     }
 
     /**
@@ -175,10 +200,10 @@ public final class StoreController {
         sb.append(String.format(Locale.ROOT, "Товарів у наявності: %d%n", available.size()));
         sb.append(String.format(Locale.ROOT, "Назви в наявності: %s%n", ProductQueries.names(available)));
 
-        String stockValue = ProductQueries.stockValueByKind(products).entrySet().stream()
+        String stockValue = ProductQueries.stockValueByCategory(products).entrySet().stream()
                 .map(entry -> String.format(Locale.ROOT, "%s=%.2f", entry.getKey().label(), entry.getValue()))
                 .collect(Collectors.joining(", ", "{", "}"));
-        sb.append(String.format(Locale.ROOT, "Вартість складу за типами: %s%n", stockValue));
+        sb.append(String.format(Locale.ROOT, "Вартість складу за категоріями: %s%n", stockValue));
 
         DoubleSummaryStatistics prices = ProductQueries.priceStatistics(products);
         if (prices.getCount() == 0) {
@@ -197,6 +222,6 @@ public final class StoreController {
 
     private void printHelp() {
         System.out.printf(Locale.ROOT,
-                "Використання: java -jar app.jar [--help] [--version] [--input <файл>] [--output <файл>]%n");
+                "Використання: java -jar app.jar [--help] [--version] [--input <файл>] [--output <файл>] [--export <CSV-файл>]%n");
     }
 }
